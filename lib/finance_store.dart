@@ -74,7 +74,7 @@ class FinanceStore extends ChangeNotifier {
       title: 'Шинэ компьютер',
       target: 3600000,
       saved: 1800000,
-      deadline: '2025 оны 12 сар',
+      deadline: '2026 оны 12 сар',
       emoji: '💻',
     ),
   ];

@@ -86,10 +86,12 @@ class DashboardPage extends StatelessWidget {
   const DashboardPage({
     super.key,
     required this.store,
+    required this.userName,
     required this.onAddTransaction,
     required this.onNavigate,
   });
   final FinanceStore store;
+  final String userName;
   final VoidCallback onAddTransaction;
   final ValueChanged<int> onNavigate;
 
@@ -107,7 +109,7 @@ class DashboardPage extends StatelessWidget {
               children: [
                 PageHeading(
                   eyebrow: 'DEMO · 2025 ОНЫ 6 САР',
-                  title: 'Өглөөний мэнд, Бат-Эрдэнэ',
+                  title: 'Өглөөний мэнд, $userName',
                   subtitle: 'Таны санхүүгийн тойм нэг дор.',
                   action: FilledButton.icon(
                     onPressed: onAddTransaction,
@@ -294,7 +296,7 @@ class DashboardPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                       const Text(
-                        'AI үйлчилгээ холбогдоогүй. Бүртгэсэн гүйлгээнд тулгуурласан энгийн дүн шинжилгээг үзээрэй.',
+                        'Орлого, зарлага, үлдэгдэл болон хуримтлалын зорилгын талаар чатботоос асуугаарай.',
                         style: TextStyle(color: Color(0xFF777385), height: 1.5),
                       ),
                       const SizedBox(height: 8),

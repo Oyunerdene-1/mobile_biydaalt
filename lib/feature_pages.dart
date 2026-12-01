@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'dashboard.dart';
+import 'advisor_engine.dart';
 import 'finance_models.dart';
 import 'finance_store.dart';
 import 'main.dart';
@@ -870,56 +871,146 @@ class _GoalEditorState extends State<GoalEditor> {
   );
 }
 
-class AdvisorPage extends StatelessWidget {
+class AdvisorPage extends StatefulWidget {
   const AdvisorPage({super.key, required this.store});
   final FinanceStore store;
+
+  @override
+  State<AdvisorPage> createState() => _AdvisorPageState();
+}
+
+class _AdvisorPageState extends State<AdvisorPage> {
+  final input = TextEditingController();
+  final scroll = ScrollController();
+  final messages = <({bool fromUser, String text})>[
+    (
+      fromUser: false,
+      text: 'Сайн байна уу! Орлого, зарлага, үлдэгдэл эсвэл хуримтлалын зорилгынхоо талаар асуугаарай.',
+    ),
+  ];
+
+  @override
+  void dispose() {
+    input.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void send([String? suggestion]) {
+    final question = (suggestion ?? input.text).trim();
+    if (question.isEmpty) return;
+    final answer = AdvisorEngine(widget.store).reply(question);
+    setState(() {
+      messages.add((fromUser: true, text: question));
+      messages.add((fromUser: false, text: answer));
+      input.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scroll.hasClients) {
+        scroll.animateTo(
+          scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final categories = store.expenseCategories.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final top = categories.isEmpty ? null : categories.first;
     return pageContainer(context, [
       const PageHeading(
         eyebrow: 'САНХҮҮГИЙН ТУСЛАХ',
         title: 'AI зөвлөх',
-        subtitle: 'Бүртгэлдээ үндэслэн санхүүгээ ойлгоорой.',
+        subtitle: 'Бүртгэсэн санхүүгийн мэдээллээ асууж, зөвлөгөө аваарай.',
       ),
       const SizedBox(height: 22),
       AppPanel(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            const Text(
+              'Санхүүгийн чатбот · бүртгэсэн мэдээлэлд тулгуурлана',
+              style: TextStyle(color: Colors.grey, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 390,
+              child: ListView.builder(
+                controller: scroll,
+                itemCount: messages.length,
+                itemBuilder: (context, index) {
+                  final message = messages[index];
+                  return Align(
+                    alignment: message.fromUser
+                        ? Alignment.centerRight
+                        : Alignment.centerLeft,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 540),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: message.fromUser
+                            ? brand
+                            : const Color(0xFFF1EFF8),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        message.text,
+                        style: TextStyle(
+                          color: message.fromUser ? Colors.white : ink,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children:
+                  [
+                        'Миний зарлага хэд вэ?',
+                        'Үлдэгдэл хэд вэ?',
+                        'Зорилгодоо сар бүр хэдийг хуримтлуулах вэ?',
+                      ]
+                      .map(
+                        (question) => ActionChip(
+                          label: Text(question),
+                          onPressed: () => send(question),
+                        ),
+                      )
+                      .toList(),
+            ),
+            const SizedBox(height: 12),
+            Row(
               children: [
-                Icon(Icons.auto_awesome, color: brand),
-                SizedBox(width: 9),
-                Text(
-                  'Дүрэмд суурилсан шинжилгээ',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                Expanded(
+                  child: TextField(
+                    controller: input,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => send(),
+                    decoration: const InputDecoration(
+                      hintText: 'Асуултаа бичээрэй…',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  tooltip: 'Илгээх',
+                  onPressed: send,
+                  icon: const Icon(Icons.send),
                 ),
               ],
             ),
             const SizedBox(height: 12),
             const Text(
-              'AI үйлчилгээ одоогоор холбогдоогүй тул дүрэмд суурилсан шинжилгээ ашиглаж байна.',
-              style: TextStyle(color: Colors.grey),
-            ),
-            const Divider(height: 30),
-            if (top == null)
-              const Text('Зөвлөмж гаргахад гүйлгээний мэдээлэл хэрэгтэй.'),
-            if (top != null)
-              Text(
-                'Бүртгэсэн зарлага дундаас “${top.key}” хамгийн өндөр байна: ${formatMoney(top.value)}. '
-                'Нийт зарлагын ${(top.value * 100 / store.expenses).round()}%-ийг эзэлж байна.',
-              ),
-            const SizedBox(height: 12),
-            Text(
-              'Орлого: ${formatMoney(store.income)} · Зарлага: ${formatMoney(store.expenses)} · '
-              'Зөрүү: ${formatMoney(store.balance)}',
-            ),
-            const SizedBox(height: 17),
-            const Text(
-              'Энэ нь зөвхөн бүртгэсэн demo өгөгдлийн тооцоолол бөгөөд санхүүгийн үр дүнг баталгаажуулахгүй.',
+              'Хариулт нь аппд бүртгэсэн өгөгдөлд тулгуурласан автомат тооцоолол юм.',
               style: TextStyle(color: Colors.grey, fontSize: 11),
             ),
           ],
@@ -930,7 +1021,15 @@ class AdvisorPage extends StatelessWidget {
 }
 
 class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
+  const ProfilePage({
+    super.key,
+    required this.name,
+    required this.email,
+    required this.onLogout,
+  });
+  final String name;
+  final String email;
+  final VoidCallback onLogout;
   @override
   Widget build(BuildContext context) => pageContainer(context, [
     const PageHeading(
@@ -939,17 +1038,20 @@ class ProfilePage extends StatelessWidget {
       subtitle: 'Demo орчны мэдээлэл',
     ),
     const SizedBox(height: 22),
-    const AppPanel(
+    AppPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ListTile(
             leading: CircleAvatar(
               backgroundColor: brand,
-              child: Text('Б', style: TextStyle(color: Colors.white)),
+              child: Text(
+                name.isEmpty ? '?' : name[0],
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
-            title: Text('Бат-Эрдэнэ'),
-            subtitle: Text('Demo хэрэглэгч'),
+            title: Text(name),
+            subtitle: Text(email),
           ),
           Divider(),
           ListTile(
@@ -967,6 +1069,15 @@ class ProfilePage extends StatelessWidget {
             title: Text('Өгөгдөл'),
             subtitle: Text(
               'Энэ хувилбарын өөрчлөлт зөвхөн апп ажиллах хугацаанд хадгалагдана.',
+            ),
+          ),
+          const Divider(),
+          Material(
+            color: Colors.transparent,
+            child: ListTile(
+              leading: const Icon(Icons.logout, color: brand),
+              title: const Text('Гарах'),
+              onTap: onLogout,
             ),
           ),
         ],

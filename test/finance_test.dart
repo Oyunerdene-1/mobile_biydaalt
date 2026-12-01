@@ -1,10 +1,110 @@
+import 'package:biydaalt/advisor_engine.dart';
 import 'package:biydaalt/finance_models.dart';
 import 'package:biydaalt/finance_store.dart';
 import 'package:biydaalt/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  Future<void> openDemo(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Demo байдлаар үзэх'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('System back asks before closing the app', (tester) async {
+    await openDemo(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Аппаас гарах уу?'), findsOneWidget);
+    expect(find.text('Гарах'), findsOneWidget);
+    await tester.tap(find.text('Болих'));
+    await tester.pumpAndSettle();
+    expect(find.text('Өглөөний мэнд, Бат-Эрдэнэ'), findsOneWidget);
+  });
+
+  testWidgets('Sign up, log out, and log back in', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Бүртгэлгүй юу? Бүртгүүлэх'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('auth-name')), 'Саруул');
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-email')),
+      'saruul@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-password')),
+      'password123',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-confirm')),
+      'password123',
+    );
+    await tester.tap(find.text('Бүртгүүлэх').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Өглөөний мэнд, Саруул'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Өглөөний мэнд, Саруул'), findsOneWidget);
+    await tester.tap(find.byTooltip('Профайл').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Гарах'));
+    await tester.tap(find.text('Гарах'));
+    await tester.pumpAndSettle();
+    expect(find.text('Тавтай морилно уу'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-email')),
+      'saruul@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('auth-password')),
+      'password123',
+    );
+    await tester.tap(find.text('Нэвтрэх').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Өглөөний мэнд, Саруул'), findsOneWidget);
+  });
+
+  test('Advisor answers from current finance data', () {
+    final store = FinanceStore();
+    final advisor = AdvisorEngine(store);
+    expect(advisor.reply('Миний зарлага хэд вэ?'), contains('267,100 ₮'));
+    store.saveEntry(
+      FinanceEntry(
+        id: 'extra',
+        title: 'Тест',
+        category: 'Хүнс',
+        amount: -1000,
+        date: DateTime(2025, 6, 15),
+      ),
+    );
+    expect(advisor.reply('Миний зарлага хэд вэ?'), contains('268,100 ₮'));
+    expect(
+      advisor.reply('Зорилгодоо хэдийг хуримтлуулах вэ?'),
+      contains('Япон руу аялах'),
+    );
+  });
+
+  testWidgets('Advisor chat sends a question and shows a reply', (
+    tester,
+  ) async {
+    await openDemo(tester);
+    await tester.tap(find.text('AI зөвлөх').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Үлдэгдэл хэд вэ?');
+    await tester.ensureVisible(find.byTooltip('Илгээх'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Илгээх'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('3,582,900 ₮'), findsWidgets);
+  });
+
   test('Monthly goal amount uses remaining balance and deadline', () {
     final goal = SavingsGoal(
       id: 'goal',
@@ -44,7 +144,7 @@ void main() {
   testWidgets('Home renders and bottom navigation opens transactions', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await openDemo(tester);
     expect(find.text('Өглөөний мэнд, Бат-Эрдэнэ'), findsOneWidget);
     expect(find.text('3,582,900 ₮'), findsWidgets);
     await tester.tap(find.byIcon(Icons.receipt_long_outlined).last);
@@ -55,7 +155,7 @@ void main() {
   testWidgets('Mobile app bar opens menu, notifications, and profile', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await openDemo(tester);
     expect(find.byTooltip('Цэс нээх'), findsOneWidget);
     expect(find.byTooltip('Мэдэгдэл'), findsOneWidget);
     expect(find.byTooltip('Профайл'), findsWidgets);

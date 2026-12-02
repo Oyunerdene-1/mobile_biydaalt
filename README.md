@@ -1,17 +1,43 @@
-# biydaalt
+# Ухаалаг хэтэвч
 
-A new Flutter project.
+Flutter апп нь орлого, зарлагын гүйлгээ бүртгэж, банкны CSV хуулга импортолж, огноогоор шүүсэн CSV тайлан гаргана.
 
-## Getting Started
+## Android дээр ажиллуулах
 
-This project is a starting point for a Flutter application.
+```powershell
+flutter pub get
+flutter run
+```
 
-A few resources to get you started if this is your first Flutter project:
+Windows дээр Flutter symlink-ийн алдаа гарвал Android build ажиллуулах терминалдаа эхлээд `$env:FLUTTER_WINDOWS = 'false'` гэж тохируулна. Android эмулятор эсвэл USB-ээр холбогдсон төхөөрөмж ашиглана.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Firebase холбох
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. [Firebase Console](https://console.firebase.google.com/)-д Google бүртгэлээрээ нэвтэрч төсөл үүсгэнэ.
+2. **Authentication → Sign-in method** хэсэгт **Email/Password**-г асаана. **Firestore Database** хэсэгт default database үүсгэнэ.
+3. Төслийн хавтсаас доорх командуудыг ажиллуулна. `PROJECT_ID`-г Firebase төслийн ID-аар солино.
+
+```powershell
+npm.cmd install --global firebase-tools
+firebase.cmd login
+dart pub global activate flutterfire_cli
+dart pub global run flutterfire_cli:flutterfire configure --project=PROJECT_ID --platforms=android,web --android-package-name=com.example.biydaalt
+firebase.cmd deploy --only firestore:rules --project PROJECT_ID
+flutter run
+```
+
+FlutterFire нь `lib/firebase_options.dart`-г платформ тус бүрийн тохиргоогоор шинэчилнэ. Firebase бүртгэлийн гүйлгээ, зорилго хэрэглэгчийн UID-аар тусгаарлагдана. Firebase тохиргоогүй үед локал бүртгэл болон Demo өгөгдөл төхөөрөмж дээр хадгалагдана.
+
+## Банкны хуулга, тайлан
+
+**Гүйлгээ → Хуулга импортлох** хэсэгт UTF-8 CSV сонгоно. Хуулгад огноо, гүйлгээний утга, дүн эсвэл орлого, зарлагын тусдаа багана байна. Жишээ файл:
+
+```csv
+Огноо,Гүйлгээний утга,Дүн
+2026-12-01,Цалин,1200000
+2026-12-02,Дэлгүүр,-25000
+```
+
+**Тайлан** хэсэгт хугацааг сонгоод **CSV татах** товчоор гүйлгээ болон нийт дүнг файл болгоно.
+
+[FlutterFire албан ёсны заавар](https://firebase.google.com/docs/flutter/setup)

@@ -1,0 +1,322 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:csv/csv.dart';
+
+import 'finance_models.dart';
+
+typedef BankImportIssue = ({int row, String message});
+
+class BankImportPreview {
+  BankImportPreview(List<FinanceEntry> entries, List<BankImportIssue> issues)
+    : entries = List.unmodifiable(entries),
+      issues = List.unmodifiable(issues);
+
+  final List<FinanceEntry> entries;
+  final List<BankImportIssue> issues;
+}
+
+enum _Column {
+  date,
+  title,
+  amount,
+  credit,
+  debit,
+  currency,
+  category,
+  method,
+  reference,
+}
+
+const _headers = {
+  _Column.date: [
+    'огноо',
+    'гүйлгээний огноо',
+    'date',
+    'transaction date',
+    'posting date',
+  ],
+  _Column.title: [
+    'гүйлгээний утга',
+    'утга',
+    'тайлбар',
+    'гүйлгээний тайлбар',
+    'description',
+    'memo',
+    'details',
+    'narrative',
+  ],
+  _Column.amount: [
+    'дүн',
+    'мөнгөн дүн',
+    'гүйлгээний дүн',
+    'amount',
+    'transaction amount',
+  ],
+  _Column.credit: [
+    'орлого',
+    'орлогын дүн',
+    'орсон дүн',
+    'кредит',
+    'credit',
+    'credit amount',
+    'deposit',
+  ],
+  _Column.debit: [
+    'зарлага',
+    'зарлагын дүн',
+    'гарсан дүн',
+    'дебит',
+    'debit',
+    'debit amount',
+    'withdrawal',
+  ],
+  _Column.currency: [
+    'валют',
+    'валютын код',
+    'мөнгөн тэмдэгт',
+    'currency',
+    'currency code',
+    'ccy',
+  ],
+  _Column.category: ['ангилал', 'category'],
+  _Column.method: ['төлбөрийн хэрэгсэл', 'payment method'],
+  _Column.reference: [
+    'гүйлгээний дугаар',
+    'баримтын дугаар',
+    'reference',
+    'transaction id',
+    'reference number',
+  ],
+};
+
+final _headerUnits = RegExp(
+  r'\s*\((?:mnt|₮|төгрөг|төг)\)',
+  caseSensitive: false,
+);
+final _headerSeparators = RegExp(r'[_\s]+');
+final _datePattern = RegExp(
+  r'^(\d{1,4})([-./])(\d{1,2})\2(\d{1,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$',
+);
+final _moneyPattern = RegExp(r'^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$');
+final _decimalComma = RegExp(r'^[-+]?\d+,\d{1,2}$');
+final _moneySpaces = RegExp(r'[ \u00a0\u202f]');
+final _spaceGroupedAmount = RegExp(
+  r'^[-+]?\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?$',
+);
+final _currencyLabel = RegExp(
+  r'^(mnt|₮|төгрөг|төг)\s*|\s*(mnt|₮|төгрөг|төг)$',
+  caseSensitive: false,
+);
+
+BankImportPreview parseBankStatement(List<int> bytes) {
+  final String content;
+  try {
+    content = utf8.decode(bytes);
+  } on FormatException {
+    throw const FormatException(
+      'Файлыг CSV UTF-8 форматаар хадгалаад дахин сонгоно уу.',
+    );
+  }
+
+  // Some exports start with an account or statement-period heading.
+  for (final delimiter in [null, ',', ';', '\t']) {
+    final rows = Csv(
+      autoDetect: delimiter == null,
+      fieldDelimiter: delimiter ?? ',',
+      skipEmptyLines: false,
+    ).decode(content);
+    for (var i = 0; i < rows.length; i++) {
+      if (rows[i].length < 3) continue;
+      final columns = _columnIndexes(rows[i]);
+      if (columns.containsKey(_Column.date) &&
+          columns.containsKey(_Column.title) &&
+          [
+            _Column.amount,
+            _Column.credit,
+            _Column.debit,
+          ].any(columns.containsKey)) {
+        return _readEntries(rows, i, columns);
+      }
+    }
+  }
+  throw const FormatException(
+    'Огноо, Гүйлгээний утга болон Дүн (эсвэл Орлого, Зарлага) гэсэн баганууд олдсонгүй.',
+  );
+}
+
+Map<_Column, int> _columnIndexes(List<dynamic> row) {
+  final normalized = row
+      .map(
+        (value) => value
+            .toString()
+            .trim()
+            .toLowerCase()
+            .replaceAll(_headerUnits, '')
+            .replaceAll(_headerSeparators, ' ')
+            .trim(),
+      )
+      .toList();
+  final indexes = <_Column, int>{};
+  for (final column in _headers.entries) {
+    final index = normalized.indexWhere(column.value.contains);
+    if (index >= 0) indexes[column.key] = index;
+  }
+  return indexes;
+}
+
+BankImportPreview _readEntries(
+  List<List<dynamic>> rows,
+  int headerIndex,
+  Map<_Column, int> columns,
+) {
+  final entries = <FinanceEntry>[];
+  final issues = <BankImportIssue>[];
+  final occurrences = <String, int>{};
+  for (var i = headerIndex + 1; i < rows.length; i++) {
+    final row = rows[i];
+    if (row.every((cell) => cell.toString().trim().isEmpty)) continue;
+    String field(_Column column) {
+      final index = columns[column];
+      return index == null || index >= row.length
+          ? ''
+          : row[index].toString().trim();
+    }
+
+    final title = field(_Column.title);
+    final dateText = field(_Column.date);
+    if (dateText.isEmpty && ['нийт', 'total'].contains(title.toLowerCase())) {
+      continue;
+    }
+    final date = _parseDate(dateText);
+    if (row.length > rows[headerIndex].length) {
+      issues.add((
+        row: i + 1,
+        message: 'Баганын тоо толгой мөртэй таарахгүй байна.',
+      ));
+      continue;
+    }
+    if (date == null || title.isEmpty) {
+      issues.add((
+        row: i + 1,
+        message: 'Огноо эсвэл гүйлгээний утга буруу байна.',
+      ));
+      continue;
+    }
+    if (![
+      '',
+      'mnt',
+      '₮',
+      'төг',
+      'төгрөг',
+    ].contains(field(_Column.currency).toLowerCase())) {
+      issues.add((
+        row: i + 1,
+        message: 'Төгрөгөөр хийгдсэн гүйлгээ оруулна уу.',
+      ));
+      continue;
+    }
+
+    final signed = field(_Column.amount);
+    final credit = _parseAmount(field(_Column.credit));
+    final debit = _parseAmount(field(_Column.debit));
+    final amount = signed.isNotEmpty
+        ? _parseAmount(signed)
+        : credit == null || debit == null || (credit != 0 && debit != 0)
+        ? null
+        : credit.abs() - debit.abs();
+    if (amount == null || amount == 0) {
+      issues.add((
+        row: i + 1,
+        message: 'Орлого эсвэл зарлагын дүн буруу байна.',
+      ));
+      continue;
+    }
+
+    final reference = field(_Column.reference);
+    final key = sha256
+        .convert(
+          utf8.encode(
+            jsonEncode([date.toIso8601String(), title, amount, reference]),
+          ),
+        )
+        .toString();
+    // Preserve repeated transactions within a statement while making a re-import idempotent.
+    final occurrence = occurrences.update(
+      key,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
+    final category = field(_Column.category);
+    final method = field(_Column.method);
+    entries.add(
+      FinanceEntry(
+        id: 'bank_${key}_$occurrence',
+        title: title,
+        category: category.isEmpty
+            ? (amount > 0 ? 'Орлого' : 'Бусад')
+            : category,
+        amount: amount,
+        date: date,
+        paymentMethod: method.isEmpty ? 'Банкны хуулга' : method,
+      ),
+    );
+  }
+  return BankImportPreview(entries, issues);
+}
+
+DateTime? _parseDate(String text) {
+  final match = _datePattern.firstMatch(text);
+  if (match == null) return null;
+  final first = match[1]!;
+  final last = match[4]!;
+  final yearFirst = first.length == 4;
+  if (yearFirst ? last.length > 2 : last.length != 4 || first.length > 2) {
+    return null;
+  }
+  final year = int.parse(yearFirst ? first : last);
+  final month = int.parse(match[3]!);
+  final day = int.parse(yearFirst ? last : first);
+  final hour = int.parse(match[5] ?? '0');
+  final minute = int.parse(match[6] ?? '0');
+  final second = int.parse(match[7] ?? '0');
+  final result = DateTime(year, month, day, hour, minute, second);
+  return year > 0 &&
+          result.year == year &&
+          result.month == month &&
+          result.day == day &&
+          hour < 24 &&
+          minute < 60 &&
+          second < 60
+      ? result
+      : null;
+}
+
+int? _parseAmount(String text) {
+  if (text.isEmpty) return 0;
+  var normalized = text
+      .replaceAll(_currencyLabel, '')
+      .trim()
+      .replaceAll('−', '-');
+  if (normalized.startsWith('(') && normalized.endsWith(')')) {
+    normalized = '-${normalized.substring(1, normalized.length - 1)}';
+  }
+  if (_moneySpaces.hasMatch(normalized)) {
+    if (!_spaceGroupedAmount.hasMatch(normalized)) return null;
+    normalized = normalized.replaceAll(_moneySpaces, '');
+  }
+  if (_decimalComma.hasMatch(normalized)) {
+    normalized = normalized.replaceAll(',', '.');
+  }
+  final match = _moneyPattern.firstMatch(normalized);
+  if (match == null) return null;
+  final whole = int.tryParse(match[2]!.replaceAll(',', ''));
+  // Stay within the exact integer range common to native Dart and the web.
+  const maxExactInteger = 9007199254740991;
+  if (whole == null || whole > maxExactInteger) return null;
+  final fraction = match[3];
+  final rounded =
+      whole + (fraction != null && fraction.codeUnitAt(0) >= 53 ? 1 : 0);
+  if (rounded > maxExactInteger) return null;
+  return match[1] == '-' ? -rounded : rounded;
+}

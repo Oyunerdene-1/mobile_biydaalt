@@ -6,6 +6,18 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   BankImportPreview parse(String text) => parseBankStatement(utf8.encode(text));
 
+  List<int> utf16Bytes(String text, {required bool littleEndian}) => [
+    if (littleEndian) ...[0xff, 0xfe] else ...[0xfe, 0xff],
+    for (final unit in text.codeUnits)
+      if (littleEndian) ...[
+        unit & 0xff,
+        unit >> 8,
+      ] else ...[
+        unit >> 8,
+        unit & 0xff,
+      ],
+  ];
+
   test('reads BOM, Mongolian headers, quoted text, and signed MNT', () {
     final result = parse(
       '\ufeffОгноо,Гүйлгээний утга,Дүн (₮),Валют\r\n'
@@ -30,6 +42,37 @@ void main() {
     expect(result.issues, isEmpty);
     expect(result.entries.map((entry) => entry.amount), [1251, -850]);
     expect(result.entries.last.date, DateTime(2026, 12, 2, 13, 14, 15));
+  });
+
+  test('reads bank headers and fractional-second dates from UTF-16 CSV', () {
+    const csv =
+        'Хуулгын хугацаа;2026-12\r\n'
+        'Гүйлгээний огноо/цаг;Гүйлгээний дэлгэрэнгүй;Орлого;Зарлага\r\n'
+        '2026-12-02 13:14:15.000;Дэлгүүр;;12500\r\n';
+    for (final littleEndian in [true, false]) {
+      final result = parseBankStatement(
+        utf16Bytes(csv, littleEndian: littleEndian),
+      );
+      expect(result.issues, isEmpty);
+      expect(result.entries.single.title, 'Дэлгүүр');
+      expect(result.entries.single.amount, -12500);
+      expect(result.entries.single.date, DateTime(2026, 12, 2, 13, 14, 15));
+    }
+  });
+
+  test('reads Khan Bank credit/debit CSV without a description column', () {
+    final result = parse(
+      'Депозит дансны дэлгэрэнгүй хуулга\n'
+      'Гүйлгээний огноо,Салбар,Эхний үлдэгдэл,Кредит гүйлгээ,Дебит гүйлгээ\n'
+      '2026-12-01 12:27:45,5008,28780.18,0,-5000.00\n'
+      'Нийт дүн:,,,0,5000.00\n',
+    );
+
+    expect(result.issues, isEmpty);
+    expect(result.entries, hasLength(1));
+    expect(result.entries.single.title, 'Банкны зарлага');
+    expect(result.entries.single.amount, -5000);
+    expect(result.entries.single.date, DateTime(2026, 12, 1, 12, 27, 45));
   });
 
   test('re-import IDs are stable and preserve repeated transactions', () {
@@ -75,5 +118,6 @@ void main() {
   test('rejects missing required columns and malformed UTF-8', () {
     expect(() => parse('Date,Reference,Currency\n'), throwsFormatException);
     expect(() => parseBankStatement([255, 254, 128]), throwsFormatException);
+    expect(() => parseBankStatement([255, 254, 65]), throwsFormatException);
   });
 }

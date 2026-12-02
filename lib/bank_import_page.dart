@@ -53,10 +53,7 @@ class _BankImportPageState extends State<BankImportPage> {
     if (busy) return;
     setState(() => picking = true);
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: const ['csv'],
-      );
+      final file = await FilePicker.pickFile(type: FileType.any);
       if (file == null || !mounted) return;
       setState(() {
         fileName = file.name;
@@ -65,10 +62,23 @@ class _BankImportPageState extends State<BankImportPage> {
         savedCount = null;
         showAll = false;
       });
+      if (!file.name.toLowerCase().endsWith('.csv')) {
+        throw const FormatException('CSV өргөтгөлтэй файл сонгоно уу.');
+      }
       final bytes = await file.readAsBytes();
       if (!mounted) return;
+      if (bytes.isEmpty) {
+        throw const FormatException('Сонгосон CSV файл хоосон байна.');
+      }
       final result = parseBankStatement(bytes);
-      setState(() => preview = result);
+      setState(() {
+        preview = result;
+        if (result.entries.isEmpty) {
+          error = result.issues.isEmpty
+              ? 'CSV файлд гүйлгээний мөр алга. Толгой мөрийн доор гүйлгээ оруулна уу.'
+              : 'Унших боломжтой гүйлгээ олдсонгүй. Доорх алдаатай мөрүүдийг шалгана уу.';
+        }
+      });
     } on FormatException catch (exception) {
       if (mounted) setState(() => error = exception.message);
     } catch (_) {
@@ -112,6 +122,11 @@ class _BankImportPageState extends State<BankImportPage> {
         [];
     final duplicates = (result?.entries.length ?? 0) - pending.length;
     final saved = savedCount ?? 0;
+    final alreadyImported =
+        result != null &&
+        result.entries.isNotEmpty &&
+        pending.isEmpty &&
+        savedCount == null;
     final visibleEntries = showAll ? pending : pending.take(20);
     final scheme = Theme.of(context).colorScheme;
     return ListView(
@@ -171,7 +186,7 @@ class _BankImportPageState extends State<BankImportPage> {
                 const SizedBox(height: 8),
                 const Text('Гүйлгээг хадгалж байна…'),
               ],
-              if (error != null || savedCount != null) ...[
+              if (error != null || savedCount != null || alreadyImported) ...[
                 const SizedBox(height: 12),
                 Semantics(
                   liveRegion: true,
@@ -185,7 +200,9 @@ class _BankImportPageState extends State<BankImportPage> {
                     ),
                     title: Text(
                       error ??
-                          (saved > 0
+                          (alreadyImported
+                              ? 'Хуулгын бүх гүйлгээ өмнө нь бүртгэгдсэн байна.'
+                              : saved > 0
                               ? '$saved гүйлгээ бүртгэгдлээ.'
                               : 'Хуулганы гүйлгээнүүд бүртгэлтэй байна.'),
                     ),

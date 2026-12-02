@@ -32,8 +32,12 @@ const _headers = {
   _Column.date: [
     'огноо',
     'гүйлгээний огноо',
+    'гүйлгээний огноо цаг',
+    'гүйлгээ хийсэн огноо',
+    'бүртгэсэн огноо',
     'date',
     'transaction date',
+    'transaction datetime',
     'posting date',
   ],
   _Column.title: [
@@ -41,7 +45,10 @@ const _headers = {
     'утга',
     'тайлбар',
     'гүйлгээний тайлбар',
+    'гүйлгээний дэлгэрэнгүй',
+    'гүйлгээний мэдээлэл',
     'description',
+    'transaction description',
     'memo',
     'details',
     'narrative',
@@ -58,6 +65,7 @@ const _headers = {
     'орлогын дүн',
     'орсон дүн',
     'кредит',
+    'кредит гүйлгээ',
     'credit',
     'credit amount',
     'deposit',
@@ -67,6 +75,7 @@ const _headers = {
     'зарлагын дүн',
     'гарсан дүн',
     'дебит',
+    'дебит гүйлгээ',
     'debit',
     'debit amount',
     'withdrawal',
@@ -94,9 +103,9 @@ final _headerUnits = RegExp(
   r'\s*\((?:mnt|₮|төгрөг|төг)\)',
   caseSensitive: false,
 );
-final _headerSeparators = RegExp(r'[_\s]+');
+final _headerSeparators = RegExp(r'[_\s/:]+');
 final _datePattern = RegExp(
-  r'^(\d{1,4})([-./])(\d{1,2})\2(\d{1,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$',
+  r'^(\d{1,4})([-./])(\d{1,2})\2(\d{1,4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$',
 );
 final _moneyPattern = RegExp(r'^([+-]?)(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d+))?$');
 final _decimalComma = RegExp(r'^[-+]?\d+,\d{1,2}$');
@@ -110,39 +119,80 @@ final _currencyLabel = RegExp(
 );
 
 BankImportPreview parseBankStatement(List<int> bytes) {
-  final String content;
-  try {
-    content = utf8.decode(bytes);
-  } on FormatException {
-    throw const FormatException(
-      'Файлыг CSV UTF-8 форматаар хадгалаад дахин сонгоно уу.',
-    );
-  }
+  final content = _decodeStatement(bytes);
 
   // Some exports start with an account or statement-period heading.
   for (final delimiter in [null, ',', ';', '\t']) {
-    final rows = Csv(
-      autoDetect: delimiter == null,
-      fieldDelimiter: delimiter ?? ',',
-      skipEmptyLines: false,
-    ).decode(content);
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].length < 3) continue;
-      final columns = _columnIndexes(rows[i]);
-      if (columns.containsKey(_Column.date) &&
-          columns.containsKey(_Column.title) &&
-          [
-            _Column.amount,
-            _Column.credit,
-            _Column.debit,
-          ].any(columns.containsKey)) {
-        return _readEntries(rows, i, columns);
-      }
+    try {
+      final rows = Csv(
+        autoDetect: delimiter == null,
+        fieldDelimiter: delimiter ?? ',',
+        skipEmptyLines: false,
+      ).decode(content);
+      final preview = _parseRowsWithHeader(rows);
+      if (preview != null) return preview;
+    } on FormatException {
+      // An export may contain metadata before the header. Try another delimiter.
     }
   }
-  throw const FormatException(
-    'Огноо, Гүйлгээний утга болон Дүн (эсвэл Орлого, Зарлага) гэсэн баганууд олдсонгүй.',
-  );
+  throw _missingColumns;
+}
+
+const _missingColumns = FormatException(
+  'Огноо ба Дүн (эсвэл Кредит гүйлгээ, Дебит гүйлгээ) гэсэн баганууд олдсонгүй.',
+);
+
+/// Reads an already decoded spreadsheet table, including rows before the header.
+BankImportPreview parseBankRows(List<List<dynamic>> rows) {
+  final preview = _parseRowsWithHeader(rows);
+  if (preview != null) return preview;
+  throw _missingColumns;
+}
+
+BankImportPreview? _parseRowsWithHeader(List<List<dynamic>> rows) {
+  for (var i = 0; i < rows.length; i++) {
+    if (rows[i].length < 3) continue;
+    final columns = _columnIndexes(rows[i]);
+    if (columns.containsKey(_Column.date) &&
+        (columns.containsKey(_Column.title) ||
+            (columns.containsKey(_Column.credit) &&
+                columns.containsKey(_Column.debit))) &&
+        [
+          _Column.amount,
+          _Column.credit,
+          _Column.debit,
+        ].any(columns.containsKey)) {
+      return _readEntries(rows, i, columns);
+    }
+  }
+  return null;
+}
+
+String _decodeStatement(List<int> bytes) {
+  if (bytes.length >= 2 &&
+      ((bytes[0] == 0xff && bytes[1] == 0xfe) ||
+          (bytes[0] == 0xfe && bytes[1] == 0xff))) {
+    if (bytes.length.isOdd) {
+      throw const FormatException('CSV файлын UTF-16 өгөгдөл дутуу байна.');
+    }
+    final littleEndian = bytes[0] == 0xff;
+    final codeUnits = <int>[];
+    for (var i = 2; i < bytes.length; i += 2) {
+      codeUnits.add(
+        littleEndian
+            ? bytes[i] | (bytes[i + 1] << 8)
+            : (bytes[i] << 8) | bytes[i + 1],
+      );
+    }
+    return String.fromCharCodes(codeUnits);
+  }
+  try {
+    return utf8.decode(bytes);
+  } on FormatException {
+    throw const FormatException(
+      'Файлыг CSV UTF-8 эсвэл UTF-16 форматаар хадгалаад дахин сонгоно уу.',
+    );
+  }
 }
 
 Map<_Column, int> _columnIndexes(List<dynamic> row) {
@@ -180,12 +230,15 @@ BankImportPreview _readEntries(
       final index = columns[column];
       return index == null || index >= row.length
           ? ''
-          : row[index].toString().trim();
+          : _fieldText(row[index], date: column == _Column.date);
     }
 
-    final title = field(_Column.title);
+    final rawTitle = field(_Column.title);
     final dateText = field(_Column.date);
-    if (dateText.isEmpty && ['нийт', 'total'].contains(title.toLowerCase())) {
+    if ((dateText.isEmpty &&
+            ['нийт', 'total'].contains(rawTitle.toLowerCase())) ||
+        dateText.toLowerCase().startsWith('нийт') ||
+        dateText.toLowerCase().startsWith('total')) {
       continue;
     }
     final date = _parseDate(dateText);
@@ -196,7 +249,8 @@ BankImportPreview _readEntries(
       ));
       continue;
     }
-    if (date == null || title.isEmpty) {
+    if (date == null ||
+        (columns.containsKey(_Column.title) && rawTitle.isEmpty)) {
       issues.add((
         row: i + 1,
         message: 'Огноо эсвэл гүйлгээний утга буруу байна.',
@@ -233,6 +287,12 @@ BankImportPreview _readEntries(
       continue;
     }
 
+    final title = rawTitle.isNotEmpty
+        ? rawTitle
+        : amount > 0
+        ? 'Банкны орлого'
+        : 'Банкны зарлага';
+
     final reference = field(_Column.reference);
     final key = sha256
         .convert(
@@ -263,6 +323,21 @@ BankImportPreview _readEntries(
     );
   }
   return BankImportPreview(entries, issues);
+}
+
+String _fieldText(dynamic value, {required bool date}) {
+  if (value == null) return '';
+  if (date) {
+    if (value is DateTime) return value.toIso8601String();
+    if (value is num && value >= 20000 && value < 100000) {
+      final milliseconds =
+          (value * Duration.millisecondsPerDay).round();
+      return DateTime(1899, 12, 30)
+          .add(Duration(milliseconds: milliseconds))
+          .toIso8601String();
+    }
+  }
+  return value.toString().trim();
 }
 
 DateTime? _parseDate(String text) {

@@ -8,6 +8,15 @@ class FinanceEntry {
     this.paymentMethod = 'Карт',
   });
 
+  factory FinanceEntry.fromJson(Map<String, Object?> data) => FinanceEntry(
+    id: data['id'] as String,
+    title: data['title'] as String,
+    category: data['category'] as String,
+    amount: data['amount'] as int,
+    date: DateTime.parse(data['date'] as String),
+    paymentMethod: data['paymentMethod'] as String? ?? 'Карт',
+  );
+
   final String id;
   final String title;
   final String category;
@@ -16,6 +25,15 @@ class FinanceEntry {
   final String paymentMethod;
 
   bool get isIncome => amount > 0;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'category': category,
+    'amount': amount,
+    'date': date.toIso8601String(),
+    'paymentMethod': paymentMethod,
+  };
 }
 
 class SavingsGoal {
@@ -30,6 +48,20 @@ class SavingsGoal {
     this.isPriority = false,
   });
 
+  factory SavingsGoal.fromJson(Map<String, Object?> data) {
+    final date = data['deadlineDate'] as String?;
+    return SavingsGoal(
+      id: data['id'] as String,
+      title: data['title'] as String,
+      target: data['target'] as int,
+      saved: data['saved'] as int,
+      deadline: data['deadline'] as String,
+      deadlineDate: date == null ? null : DateTime.parse(date),
+      emoji: data['emoji'] as String? ?? '🎯',
+      isPriority: data['isPriority'] as bool? ?? false,
+    );
+  }
+
   final String id;
   final String title;
   final int target;
@@ -41,6 +73,17 @@ class SavingsGoal {
 
   double get progress => target <= 0 ? 0 : (saved / target).clamp(0, 1);
   int get remaining => (target - saved).clamp(0, target);
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'target': target,
+    'saved': saved,
+    'deadline': deadline,
+    'deadlineDate': deadlineDate?.toIso8601String(),
+    'emoji': emoji,
+    'isPriority': isPriority,
+  };
   int monthlyNeeded([DateTime? today]) {
     if (remaining == 0) return 0;
     final now = today ?? DateTime.now();

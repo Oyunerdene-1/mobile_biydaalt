@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import 'dashboard.dart';
-import 'advisor_engine.dart';
 import 'finance_models.dart';
 import 'finance_store.dart';
 import 'main.dart';
@@ -30,10 +29,12 @@ class TransactionsPage extends StatefulWidget {
     required this.store,
     required this.onAdd,
     required this.onEdit,
+    this.onImport,
   });
   final FinanceStore store;
   final VoidCallback onAdd;
   final ValueChanged<FinanceEntry> onEdit;
+  final VoidCallback? onImport;
   @override
   State<TransactionsPage> createState() => _TransactionsPageState();
 }
@@ -58,10 +59,22 @@ class _TransactionsPageState extends State<TransactionsPage> {
         eyebrow: 'МӨНГӨНИЙ УРСГАЛ',
         title: 'Гүйлгээ',
         subtitle: 'Орлого, зарлагаа нэг дороос хянаарай.',
-        action: FilledButton.icon(
-          onPressed: widget.onAdd,
-          icon: const Icon(Icons.add),
-          label: const Text('Гүйлгээ нэмэх'),
+        action: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (widget.onImport != null)
+              OutlinedButton.icon(
+                onPressed: widget.onImport,
+                icon: const Icon(Icons.upload_file_outlined),
+                label: const Text('Хуулга импортлох'),
+              ),
+            FilledButton.icon(
+              onPressed: widget.onAdd,
+              icon: const Icon(Icons.add),
+              label: const Text('Гүйлгээ нэмэх'),
+            ),
+          ],
         ),
       ),
       const SizedBox(height: 22),
@@ -235,7 +248,9 @@ class _TransactionsPageState extends State<TransactionsPage> {
                   ],
                 ),
               );
-              if (confirmed == true) widget.store.deleteEntry(entry.id);
+              if (confirmed == true && mounted) {
+                widget.store.deleteEntry(entry.id);
+              }
             }
           },
           itemBuilder: (_) => const [
@@ -652,7 +667,9 @@ class GoalsPage extends StatelessWidget {
                       ],
                     ),
                   );
-                  if (confirmed == true) store.deleteGoal(goal.id);
+                  if (confirmed == true && context.mounted) {
+                    store.deleteGoal(goal.id);
+                  }
                 }
               },
               itemBuilder: (_) => const [
@@ -687,16 +704,24 @@ class GoalsPage extends StatelessWidget {
   );
 
   Future<void> _contribute(BuildContext context, SavingsGoal goal) async {
-    final controller = TextEditingController();
-    await showDialog<void>(
+    final formKey = GlobalKey<FormState>();
+    int? amount;
+    final contribution = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text('${goal.title} · хуримтлал нэмэх'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Дүн (₮)'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Дүн (₮)'),
+            validator: (value) => (int.tryParse(value ?? '') ?? 0) <= 0
+                ? '0-ээс их бүхэл дүн оруулна уу'
+                : null,
+            onSaved: (value) => amount = int.tryParse(value ?? ''),
+          ),
         ),
         actions: [
           TextButton(
@@ -705,17 +730,19 @@ class GoalsPage extends StatelessWidget {
           ),
           FilledButton(
             onPressed: () {
-              final value = int.tryParse(controller.text);
-              if (value == null || value <= 0) return;
-              store.addContribution(goal.id, value);
-              Navigator.pop(context);
+              final form = formKey.currentState!;
+              if (!form.validate()) return;
+              form.save();
+              Navigator.pop(context, amount);
             },
             child: const Text('Нэмэх'),
           ),
         ],
       ),
     );
-    controller.dispose();
+    if (contribution != null && context.mounted) {
+      store.addContribution(goal.id, contribution);
+    }
   }
 }
 
@@ -790,21 +817,38 @@ class _GoalEditorState extends State<GoalEditor> {
                 decoration: const InputDecoration(
                   labelText: 'Одоогоор хуримтлуулсан дүн (₮)',
                 ),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (text.isEmpty) return null;
+                  final initial = int.tryParse(text);
+                  final goalTarget = int.tryParse(target.text);
+                  if (initial == null || initial < 0) {
+                    return '0 эсвэл эерэг бүхэл дүн оруулна уу';
+                  }
+                  if (goalTarget != null &&
+                      goalTarget > 0 &&
+                      initial > goalTarget) {
+                    return 'Дүн зорилтот дүнгээс их байна';
+                  }
+                  return null;
+                },
               ),
               const SizedBox(height: 11),
               TextFormField(
                 controller: deadline,
                 readOnly: true,
                 onTap: () async {
+                  final today = DateUtils.dateOnly(DateTime.now());
+                  final previous = deadlineDate;
                   final selected = await showDatePicker(
                     context: context,
-                    initialDate:
-                        deadlineDate ??
-                        DateTime.now().add(const Duration(days: 180)),
-                    firstDate: DateTime.now(),
-                    lastDate: DateTime.now().add(const Duration(days: 3650)),
+                    initialDate: previous != null && !previous.isBefore(today)
+                        ? previous
+                        : today.add(const Duration(days: 180)),
+                    firstDate: today,
+                    lastDate: today.add(const Duration(days: 3650)),
                   );
-                  if (selected != null) {
+                  if (selected != null && mounted) {
                     setState(() {
                       deadlineDate = selected;
                       deadline.text =
@@ -831,17 +875,7 @@ class _GoalEditorState extends State<GoalEditor> {
                   onPressed: () {
                     if (!formKey.currentState!.validate()) return;
                     final goalTarget = int.parse(target.text);
-                    final initial = int.tryParse(saved.text) ?? 0;
-                    if (initial < 0 || initial > goalTarget) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Хуримтлал 0-ээс зорилтот дүнгийн хооронд байх ёстой.',
-                          ),
-                        ),
-                      );
-                      return;
-                    }
+                    final initial = int.tryParse(saved.text.trim()) ?? 0;
                     widget.store.addGoal(
                       SavingsGoal(
                         id: DateTime.now().microsecondsSinceEpoch.toString(),
@@ -871,171 +905,26 @@ class _GoalEditorState extends State<GoalEditor> {
   );
 }
 
-class AdvisorPage extends StatefulWidget {
-  const AdvisorPage({super.key, required this.store});
-  final FinanceStore store;
-
-  @override
-  State<AdvisorPage> createState() => _AdvisorPageState();
-}
-
-class _AdvisorPageState extends State<AdvisorPage> {
-  final input = TextEditingController();
-  final scroll = ScrollController();
-  final messages = <({bool fromUser, String text})>[
-    (
-      fromUser: false,
-      text: 'Сайн байна уу! Орлого, зарлага, үлдэгдэл эсвэл хуримтлалын зорилгынхоо талаар асуугаарай.',
-    ),
-  ];
-
-  @override
-  void dispose() {
-    input.dispose();
-    scroll.dispose();
-    super.dispose();
-  }
-
-  void send([String? suggestion]) {
-    final question = (suggestion ?? input.text).trim();
-    if (question.isEmpty) return;
-    final answer = AdvisorEngine(widget.store).reply(question);
-    setState(() {
-      messages.add((fromUser: true, text: question));
-      messages.add((fromUser: false, text: answer));
-      input.clear();
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scroll.hasClients) {
-        scroll.animateTo(
-          scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return pageContainer(context, [
-      const PageHeading(
-        eyebrow: 'САНХҮҮГИЙН ТУСЛАХ',
-        title: 'AI зөвлөх',
-        subtitle: 'Бүртгэсэн санхүүгийн мэдээллээ асууж, зөвлөгөө аваарай.',
-      ),
-      const SizedBox(height: 22),
-      AppPanel(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Санхүүгийн чатбот · бүртгэсэн мэдээлэлд тулгуурлана',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 390,
-              child: ListView.builder(
-                controller: scroll,
-                itemCount: messages.length,
-                itemBuilder: (context, index) {
-                  final message = messages[index];
-                  return Align(
-                    alignment: message.fromUser
-                        ? Alignment.centerRight
-                        : Alignment.centerLeft,
-                    child: Container(
-                      constraints: const BoxConstraints(maxWidth: 540),
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 12,
-                      ),
-                      decoration: BoxDecoration(
-                        color: message.fromUser
-                            ? brand
-                            : const Color(0xFFF1EFF8),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Text(
-                        message.text,
-                        style: TextStyle(
-                          color: message.fromUser ? Colors.white : ink,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children:
-                  [
-                        'Миний зарлага хэд вэ?',
-                        'Үлдэгдэл хэд вэ?',
-                        'Зорилгодоо сар бүр хэдийг хуримтлуулах вэ?',
-                      ]
-                      .map(
-                        (question) => ActionChip(
-                          label: Text(question),
-                          onPressed: () => send(question),
-                        ),
-                      )
-                      .toList(),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: input,
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => send(),
-                    decoration: const InputDecoration(
-                      hintText: 'Асуултаа бичээрэй…',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  tooltip: 'Илгээх',
-                  onPressed: send,
-                  icon: const Icon(Icons.send),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Хариулт нь аппд бүртгэсэн өгөгдөлд тулгуурласан автомат тооцоолол юм.',
-              style: TextStyle(color: Colors.grey, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
-    ]);
-  }
-}
-
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
     super.key,
     required this.name,
     required this.email,
     required this.onLogout,
+    this.dataMode = DataMode.demo,
   });
   final String name;
   final String email;
   final VoidCallback onLogout;
+  final DataMode dataMode;
   @override
   Widget build(BuildContext context) => pageContainer(context, [
-    const PageHeading(
+    PageHeading(
       eyebrow: 'ХУВИЙН БҮРТГЭЛ',
       title: 'Профайл',
-      subtitle: 'Demo орчны мэдээлэл',
+      subtitle: dataMode == DataMode.demo
+          ? 'Demo орчны мэдээлэл'
+          : 'Бүртгэлийн мэдээлэл',
     ),
     const SizedBox(height: 22),
     AppPanel(
@@ -1068,7 +957,9 @@ class ProfilePage extends StatelessWidget {
             leading: Icon(Icons.lock_outline),
             title: Text('Өгөгдөл'),
             subtitle: Text(
-              'Энэ хувилбарын өөрчлөлт зөвхөн апп ажиллах хугацаанд хадгалагдана.',
+              dataMode == DataMode.cloud
+                  ? 'Таны бүртгэлээр Firebase-д хадгалагдана.'
+                  : 'Энэ төхөөрөмж дээр хадгалагдана.',
             ),
           ),
           const Divider(),

@@ -1,4 +1,4 @@
-import 'package:biydaalt/advisor_engine.dart';
+import 'package:biydaalt/auth_store.dart';
 import 'package:biydaalt/finance_models.dart';
 import 'package:biydaalt/finance_store.dart';
 import 'package:biydaalt/main.dart';
@@ -71,38 +71,18 @@ void main() {
     expect(find.text('Өглөөний мэнд, Саруул'), findsOneWidget);
   });
 
-  test('Advisor answers from current finance data', () {
-    final store = FinanceStore();
-    final advisor = AdvisorEngine(store);
-    expect(advisor.reply('Миний зарлага хэд вэ?'), contains('267,100 ₮'));
-    store.saveEntry(
-      FinanceEntry(
-        id: 'extra',
-        title: 'Тест',
-        category: 'Хүнс',
-        amount: -1000,
-        date: DateTime(2025, 6, 15),
-      ),
-    );
-    expect(advisor.reply('Миний зарлага хэд вэ?'), contains('268,100 ₮'));
-    expect(
-      advisor.reply('Зорилгодоо хэдийг хуримтлуулах вэ?'),
-      contains('Япон руу аялах'),
-    );
-  });
-
-  testWidgets('Advisor chat sends a question and shows a reply', (
+  testWidgets('Transactions open bank import and navigation opens reports', (
     tester,
   ) async {
     await openDemo(tester);
-    await tester.tap(find.text('AI зөвлөх').last);
+    await tester.tap(find.text('Гүйлгээ').last);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Үлдэгдэл хэд вэ?');
-    await tester.ensureVisible(find.byTooltip('Илгээх'));
+    await tester.tap(find.text('Хуулга импортлох'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Илгээх'));
+    expect(find.text('CSV файл сонгох'), findsOneWidget);
+    await tester.tap(find.text('Тайлан').last);
     await tester.pumpAndSettle();
-    expect(find.textContaining('3,582,900 ₮'), findsWidgets);
+    expect(find.text('CSV татах'), findsOneWidget);
   });
 
   test('Monthly goal amount uses remaining balance and deadline', () {
@@ -181,4 +161,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Demo орчны мэдээлэл'), findsOneWidget);
   });
+
+  testWidgets('Drawer items stay reachable in a short viewport', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(760, 320);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: FinanceShell(
+          name: 'Саруул',
+          email: 'test@example.com',
+          onLogout: _logout,
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Цэс нээх'));
+    await tester.pumpAndSettle();
+    final profile = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.text('Профайл'),
+    );
+    await tester.scrollUntilVisible(
+      profile,
+      120,
+      scrollable: find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(profile);
+    await tester.pumpAndSettle();
+    expect(find.text('Demo орчны мэдээлэл'), findsOneWidget);
+  });
+
+  testWidgets('Wide layout handles a short viewport and a long name', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(900, 230);
+    addTearDown(tester.view.reset);
+    final name = List.filled(20, 'Саруул').join(' ');
+    SharedPreferences.setMockInitialValues({
+      AuthStore.signedInKey: true,
+      AuthStore.accountKey: '{"name": 123}',
+    });
+    await tester.pumpWidget(const MyApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Тавтай морилно уу'), findsOneWidget);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: FinanceShell(
+          name: name,
+          email: 'test@example.com',
+          onLogout: _logout,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(name), findsOneWidget);
+  });
 }
+
+void _logout() {}

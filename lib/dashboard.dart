@@ -89,11 +89,13 @@ class DashboardPage extends StatelessWidget {
     required this.userName,
     required this.onAddTransaction,
     required this.onNavigate,
+    this.isDemo = true,
   });
   final FinanceStore store;
   final String userName;
   final VoidCallback onAddTransaction;
   final ValueChanged<int> onNavigate;
+  final bool isDemo;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +110,7 @@ class DashboardPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 PageHeading(
-                  eyebrow: 'DEMO · 2025 ОНЫ 6 САР',
+                  eyebrow: isDemo ? 'DEMO' : 'САНХҮҮГИЙН ТОЙМ',
                   title: 'Өглөөний мэнд, $userName',
                   subtitle: 'Таны санхүүгийн тойм нэг дор.',
                   action: FilledButton.icon(
@@ -138,13 +140,13 @@ class DashboardPage extends StatelessWidget {
                         const Color(0xFFEEE9FC),
                       ),
                       (
-                        'Энэ сарын орлого',
+                        'Нийт орлого',
                         formatMoney(store.income),
                         Icons.south_west,
                         const Color(0xFFE7F6EF),
                       ),
                       (
-                        'Энэ сарын зарлага',
+                        'Нийт зарлага',
                         formatMoney(store.expenses),
                         Icons.north_east,
                         const Color(0xFFFFF3E7),
@@ -209,14 +211,6 @@ class DashboardPage extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    const Text(
-                                      '● Demo өгөгдөл',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: Color(0xFF67AA8A),
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
@@ -227,29 +221,32 @@ class DashboardPage extends StatelessWidget {
                   },
                 ),
                 const SizedBox(height: 18),
-                LayoutBuilder(
-                  builder: (context, bounds) {
-                    final wide = bounds.maxWidth >= 810;
-                    final chart = _cashFlowCard();
-                    final discipline = _disciplineCard();
-                    return wide
-                        ? Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 7, child: chart),
-                              const SizedBox(width: 18),
-                              Expanded(flex: 3, child: discipline),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              chart,
-                              const SizedBox(height: 18),
-                              discipline,
-                            ],
-                          );
-                  },
-                ),
+                if (!isDemo)
+                  _cashFlowCard()
+                else
+                  LayoutBuilder(
+                    builder: (context, bounds) {
+                      final wide = bounds.maxWidth >= 810;
+                      final chart = _cashFlowCard();
+                      final discipline = _disciplineCard();
+                      return wide
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 7, child: chart),
+                                const SizedBox(width: 18),
+                                Expanded(flex: 3, child: discipline),
+                              ],
+                            )
+                          : Column(
+                              children: [
+                                chart,
+                                const SizedBox(height: 18),
+                                discipline,
+                              ],
+                            );
+                    },
+                  ),
                 const SizedBox(height: 18),
                 LayoutBuilder(
                   builder: (context, bounds) {
@@ -276,37 +273,6 @@ class DashboardPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 18),
                 _recentCard(),
-                const SizedBox(height: 18),
-                AppPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.auto_awesome, color: brand),
-                          SizedBox(width: 9),
-                          Text(
-                            'Санхүүгийн зөвлөх',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Орлого, зарлага, үлдэгдэл болон хуримтлалын зорилгын талаар чатботоос асуугаарай.',
-                        style: TextStyle(color: Color(0xFF777385), height: 1.5),
-                      ),
-                      const SizedBox(height: 8),
-                      TextButton(
-                        onPressed: () => onNavigate(4),
-                        child: const Text('Зөвлөхийг нээх →'),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
@@ -315,70 +281,85 @@ class DashboardPage extends StatelessWidget {
     );
   }
 
-  Widget _cashFlowCard() => AppPanel(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Мөнгөний урсгал',
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Орлого, зарлагын хөдөлгөөн',
-                    style: TextStyle(color: Color(0xFF8A8798), fontSize: 11),
-                  ),
-                ],
-              ),
-            ),
-            TextButton(
-              onPressed: () => onNavigate(1),
-              child: const Text('Дэлгэрэнгүй ›'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 17),
-        const Row(
-          children: [
-            Icon(Icons.circle, size: 9, color: brand),
-            SizedBox(width: 5),
-            Text('Орлого', style: TextStyle(fontSize: 11)),
-            SizedBox(width: 18),
-            Icon(Icons.circle, size: 9, color: Color(0xFFE0A65C)),
-            SizedBox(width: 5),
-            Text('Зарлага', style: TextStyle(fontSize: 11)),
-          ],
-        ),
-        const SizedBox(height: 15),
-        SizedBox(
-          height: 205,
-          width: double.infinity,
-          child: CustomPaint(painter: CashFlowPainter(store.entries)),
-        ),
-        const Padding(
-          padding: EdgeInsets.only(top: 7),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _cashFlowCard() {
+    final entries = store.entries;
+    final month = isDemo && entries.isNotEmpty
+        ? entries
+              .map((entry) => entry.date)
+              .reduce((latest, date) => date.isAfter(latest) ? date : latest)
+        : DateTime.now();
+    final lastDay = DateUtils.getDaysInMonth(month.year, month.month);
+    return AppPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text('1', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('5', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('10', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('15', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('20', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('25', style: TextStyle(fontSize: 10, color: Colors.grey)),
-              Text('30', style: TextStyle(fontSize: 10, color: Colors.grey)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Мөнгөний урсгал',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${month.year} оны ${month.month} сар',
+                      style: const TextStyle(
+                        color: Color(0xFF8A8798),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton(
+                onPressed: () => onNavigate(1),
+                child: const Text('Дэлгэрэнгүй ›'),
+              ),
             ],
           ),
-        ),
-      ],
-    ),
-  );
+          const SizedBox(height: 17),
+          const Row(
+            children: [
+              Icon(Icons.circle, size: 9, color: brand),
+              SizedBox(width: 5),
+              Text('Орлого', style: TextStyle(fontSize: 11)),
+              SizedBox(width: 18),
+              Icon(Icons.circle, size: 9, color: Color(0xFFE0A65C)),
+              SizedBox(width: 5),
+              Text('Зарлага', style: TextStyle(fontSize: 11)),
+            ],
+          ),
+          const SizedBox(height: 15),
+          SizedBox(
+            height: 205,
+            width: double.infinity,
+            child: CustomPaint(
+              painter: CashFlowPainter(entries, month, lastDay),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 7),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final day in [1, 5, 10, 15, 20, 25, lastDay])
+                  Text(
+                    '$day',
+                    style: const TextStyle(fontSize: 10, color: Colors.grey),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _disciplineCard() => AppPanel(
     child: Column(
@@ -736,8 +717,10 @@ class DashboardPage extends StatelessWidget {
 }
 
 class CashFlowPainter extends CustomPainter {
-  CashFlowPainter(this.entries);
+  CashFlowPainter(this.entries, this.month, this.lastDay);
   final List<FinanceEntry> entries;
+  final DateTime month;
+  final int lastDay;
   @override
   void paint(Canvas canvas, Size size) {
     final grid = Paint()
@@ -747,47 +730,44 @@ class CashFlowPainter extends CustomPainter {
       final y = size.height * i / 4;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
-    final days = List<int>.filled(30, 0);
-    for (final entry in entries.where(
-      (e) => e.amount < 0 && e.date.month == 6,
-    )) {
-      if (entry.date.day <= 30) days[entry.date.day - 1] += -entry.amount;
-    }
-    final smooth = List<double>.generate(30, (i) {
-      var sum = 0;
-      for (var j = math.max(0, i - 3); j <= math.min(29, i + 3); j++) {
-        sum += days[j];
+    final income = List<double>.filled(lastDay, 0);
+    final expenses = List<double>.filled(lastDay, 0);
+    for (final entry in entries) {
+      if (entry.date.year != month.year || entry.date.month != month.month) {
+        continue;
       }
-      return sum / 7;
-    });
-    final maxValue = math.max(30000.0, smooth.reduce(math.max));
+      final series = entry.isIncome ? income : expenses;
+      series[entry.date.day - 1] += entry.amount.abs();
+    }
+    final maxValue = math.max(
+      1.0,
+      math.max(income.reduce(math.max), expenses.reduce(math.max)),
+    );
+    _drawLine(canvas, size, expenses, maxValue, const Color(0xFFE0A65C));
+    _drawLine(canvas, size, income, maxValue, brand);
+  }
+
+  void _drawLine(
+    Canvas canvas,
+    Size size,
+    List<double> values,
+    double maxValue,
+    Color color,
+  ) {
     final path = Path();
-    for (var i = 0; i < 30; i++) {
-      final x = size.width * i / 29;
-      final y = size.height * (.82 - .65 * smooth[i] / maxValue);
+    for (var i = 0; i < lastDay; i++) {
+      final x = size.width * i / (lastDay - 1);
+      final y = size.height * (.95 - .9 * values[i] / maxValue);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
         path.lineTo(x, y);
       }
     }
-    final fill = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x335D43C8), Color(0x005D43C8)],
-        ).createShader(Offset.zero & size),
-    );
     canvas.drawPath(
       path,
       Paint()
-        ..color = brand
+        ..color = color
         ..strokeWidth = 3
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
@@ -796,7 +776,7 @@ class CashFlowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CashFlowPainter oldDelegate) =>
-      oldDelegate.entries != entries;
+      oldDelegate.entries != entries || oldDelegate.month != month;
 }
 
 class CategoryRingPainter extends CustomPainter {

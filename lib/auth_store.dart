@@ -5,12 +5,20 @@ import 'package:crypto/crypto.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DemoAccount {
-  const DemoAccount({required this.name, required this.email});
+  const DemoAccount({required this.name, required this.email, this.uid});
   final String name;
   final String email;
+  final String? uid;
 }
 
-class AuthStore {
+abstract interface class AccountStore {
+  DemoAccount? get current;
+  Future<String?> signUp(String name, String email, String password);
+  Future<String?> login(String email, String password);
+  Future<void> logout();
+}
+
+class AuthStore implements AccountStore {
   AuthStore(this.preferences);
 
   static const accountKey = 'demo_account';
@@ -19,17 +27,26 @@ class AuthStore {
   final SharedPreferences preferences;
 
   Map<String, dynamic>? get _record {
-    final raw = preferences.getString(accountKey);
-    if (raw == null) return null;
+    final raw = preferences.get(accountKey);
+    if (raw is! String) return null;
     try {
-      return jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {
+      final record = jsonDecode(raw);
+      if (record is Map<String, dynamic> &&
+          record['name'] is String &&
+          record['email'] is String &&
+          record['salt'] is String &&
+          record['passwordHash'] is String) {
+        return record;
+      }
+      return null;
+    } on FormatException {
       return null;
     }
   }
 
+  @override
   DemoAccount? get current {
-    if (preferences.getBool(signedInKey) != true) return null;
+    if (preferences.get(signedInKey) != true) return null;
     final record = _record;
     if (record == null) return null;
     return DemoAccount(
@@ -38,6 +55,7 @@ class AuthStore {
     );
   }
 
+  @override
   Future<String?> signUp(String name, String email, String password) async {
     if (_record?['email'] == email) return 'Энэ имэйлээр бүртгэл үүссэн байна.';
     final random = Random.secure();
@@ -55,6 +73,7 @@ class AuthStore {
     return null;
   }
 
+  @override
   Future<String?> login(String email, String password) async {
     final record = _record;
     if (record == null ||
@@ -66,6 +85,7 @@ class AuthStore {
     return null;
   }
 
+  @override
   Future<void> logout() => preferences.setBool(signedInKey, false);
 
   String _hash(String salt, String password) =>

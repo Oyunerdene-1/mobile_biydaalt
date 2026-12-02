@@ -8,12 +8,16 @@ class AuthPage extends StatefulWidget {
     required this.onLogin,
     required this.onSignUp,
     required this.onDemo,
+    this.authAvailable = true,
+    this.cloudEnabled = false,
   });
 
   final Future<String?> Function(String email, String password) onLogin;
   final Future<String?> Function(String name, String email, String password)
   onSignUp;
-  final VoidCallback onDemo;
+  final Future<void> Function() onDemo;
+  final bool authAvailable;
+  final bool cloudEnabled;
 
   @override
   State<AuthPage> createState() => _AuthPageState();
@@ -40,7 +44,7 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Future<void> submit() async {
-    if (!formKey.currentState!.validate()) return;
+    if (busy || !formKey.currentState!.validate()) return;
     setState(() {
       busy = true;
       error = null;
@@ -62,6 +66,23 @@ class _AuthPageState extends State<AuthPage> {
         setState(
           () => error = 'Бүртгэлийг хадгалж чадсангүй. Дахин оролдоно уу.',
         );
+      }
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> openDemo() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await widget.onDemo();
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = 'Demo горимыг нээж чадсангүй.');
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -192,7 +213,7 @@ class _AuthPageState extends State<AuthPage> {
                 ],
                 const SizedBox(height: 22),
                 FilledButton(
-                  onPressed: busy ? null : submit,
+                  onPressed: busy || !widget.authAvailable ? null : submit,
                   style: FilledButton.styleFrom(
                     backgroundColor: brand,
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -205,7 +226,7 @@ class _AuthPageState extends State<AuthPage> {
                 ),
                 const SizedBox(height: 9),
                 TextButton(
-                  onPressed: switchMode,
+                  onPressed: busy || !widget.authAvailable ? null : switchMode,
                   child: Text(
                     signUp
                         ? 'Бүртгэлтэй юу? Нэвтрэх'
@@ -213,14 +234,18 @@ class _AuthPageState extends State<AuthPage> {
                   ),
                 ),
                 OutlinedButton(
-                  onPressed: widget.onDemo,
+                  onPressed: busy ? null : openDemo,
                   child: const Text('Demo байдлаар үзэх'),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Demo бүртгэл зөвхөн энэ төхөөрөмж дээр хадгалагдана.',
+                Text(
+                  !widget.authAvailable
+                      ? 'Бүртгэлийн үйлчилгээ нээгдсэнгүй. Demo горимоор үзэж болно.'
+                      : widget.cloudEnabled
+                      ? 'Бүртгэл болон гүйлгээ Firebase-д хадгалагдана.'
+                      : 'Энэ горимд бүртгэл, гүйлгээ энэ төхөөрөмж дээр хадгалагдана.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey, fontSize: 11),
+                  style: const TextStyle(color: Colors.grey, fontSize: 11),
                 ),
               ],
             ),
@@ -232,42 +257,49 @@ class _AuthPageState extends State<AuthPage> {
     return Scaffold(
       body: SafeArea(
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (wide)
               Expanded(
-                child: Container(
+                child: ColoredBox(
                   color: const Color(0xFF18132F),
-                  padding: const EdgeInsets.all(48),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      CircleAvatar(
-                        radius: 34,
-                        backgroundColor: brand,
-                        child: Text(
-                          '₮',
-                          style: TextStyle(color: Colors.white, fontSize: 34),
-                        ),
+                  child: const Center(
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.all(48),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CircleAvatar(
+                            radius: 34,
+                            backgroundColor: brand,
+                            child: Text(
+                              '₮',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 34,
+                              ),
+                            ),
+                          ),
+                          SizedBox(height: 26),
+                          Text(
+                            'Ухаалаг хэтэвч',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 33,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          SizedBox(height: 12),
+                          Text(
+                            'Санхүүгээ ухаалгаар төлөвлөж, зорилгодоо ойртоорой.',
+                            style: TextStyle(
+                              color: Color(0xFFBEB8D1),
+                              fontSize: 17,
+                            ),
+                          ),
+                        ],
                       ),
-                      SizedBox(height: 26),
-                      Text(
-                        'Ухаалаг хэтэвч',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 33,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 12),
-                      Text(
-                        'Санхүүгээ ухаалгаар төлөвлөж, зорилгодоо ойртоорой.',
-                        style: TextStyle(
-                          color: Color(0xFFBEB8D1),
-                          fontSize: 17,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

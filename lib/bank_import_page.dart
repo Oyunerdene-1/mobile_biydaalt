@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -18,12 +20,37 @@ class BankImportPage extends StatefulWidget {
 class _BankImportPageState extends State<BankImportPage> {
   bool picking = false;
   bool importing = false;
+  bool savingTemplate = false;
+  bool showAll = false;
   String? fileName;
   String? error;
+  int? savedCount;
   BankImportPreview? preview;
+  bool get busy => picking || importing || savingTemplate;
+
+  Future<void> _saveTemplate() async {
+    if (busy) return;
+    setState(() => savingTemplate = true);
+    try {
+      await FilePicker.saveFile(
+        dialogTitle: 'CSV загвар хадгалах',
+        fileName: 'bank-statement-template.csv',
+        mimeType: 'text/csv',
+        bytes: utf8.encode('\uFEFFОгноо,Гүйлгээний утга,Дүн\r\n'),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('CSV загварыг хадгалж чадсангүй.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => savingTemplate = false);
+    }
+  }
 
   Future<void> _pickStatement() async {
-    if (picking || importing) return;
+    if (busy) return;
     setState(() => picking = true);
     try {
       final file = await FilePicker.pickFile(
@@ -35,6 +62,8 @@ class _BankImportPageState extends State<BankImportPage> {
         fileName = file.name;
         preview = null;
         error = null;
+        savedCount = null;
+        showAll = false;
       });
       final bytes = await file.readAsBytes();
       if (!mounted) return;
@@ -52,7 +81,7 @@ class _BankImportPageState extends State<BankImportPage> {
   }
 
   Future<void> _import(List<FinanceEntry> entries) async {
-    if (importing || picking) return;
+    if (busy) return;
     setState(() {
       importing = true;
       error = null;
@@ -60,8 +89,7 @@ class _BankImportPageState extends State<BankImportPage> {
     try {
       final count = await widget.store.importEntries(entries);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$count гүйлгээ бүртгэгдлээ.')));
+      setState(() => savedCount = (savedCount ?? 0) + count);
     } catch (_) {
       if (mounted) {
         setState(
@@ -83,15 +111,18 @@ class _BankImportPageState extends State<BankImportPage> {
             .toList() ??
         [];
     final duplicates = (result?.entries.length ?? 0) - pending.length;
+    final saved = savedCount ?? 0;
+    final visibleEntries = showAll ? pending : pending.take(20);
+    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
         PageHeading(
           eyebrow: 'ГҮЙЛГЭЭ',
           title: 'Банкны хуулга',
-          subtitle: 'Хуулгаа сонгоод бүртгэх гүйлгээгээ урьдчилж харна уу.',
+          subtitle: 'Банкны хуулгаас гүйлгээ бүртгэх',
           action: FilledButton.icon(
-            onPressed: picking || importing ? null : _pickStatement,
+            onPressed: busy ? null : _pickStatement,
             icon: const Icon(Icons.upload_file_outlined),
             label: const Text('CSV файл сонгох'),
           ),
@@ -101,17 +132,34 @@ class _BankImportPageState extends State<BankImportPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'CSV UTF-8 файлд огноо, гүйлгээний утга, эерэг эсвэл сөрөг дүн оруулна. Орлого, зарлагын тусдаа багана ашиглаж болно.',
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Жишээ огноо 2026-12-01. Төгрөгийн бутархай дүнг бүхэлчилнэ.',
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 4),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                leading: const Icon(Icons.help_outline),
+                title: const Text('Хуулгаа хэрхэн бэлдэх вэ?'),
+                children: [
+                  const Text(
+                    'Excel ашиглаж байвал CSV UTF-8 форматаар хадгална. PDF хуулгаа эхлээд CSV болгон хөрвүүлнэ.',
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Огноо (Жишээ нь 2026-12-01), гүйлгээний утга, дүн гэсэн багана хэрэглэнэ. Зарлагын дүнг сөрөг бичих эсвэл орлого, зарлагыг тусдаа баганад оруулна. Төгрөгийн бутархайг бүхэлчилнэ.',
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: busy ? null : _saveTemplate,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('CSV загвар татах'),
+                  ),
+                ],
               ),
               if (fileName != null) ...[
                 const SizedBox(height: 12),
                 Text(
                   fileName!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -123,24 +171,44 @@ class _BankImportPageState extends State<BankImportPage> {
                 const SizedBox(height: 8),
                 const Text('Гүйлгээг хадгалж байна…'),
               ],
-              if (error != null) ...[
+              if (error != null || savedCount != null) ...[
                 const SizedBox(height: 12),
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                Semantics(
+                  liveRegion: true,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(
+                      error != null
+                          ? Icons.error_outline
+                          : Icons.check_circle_outline,
+                      color: error != null ? scheme.error : scheme.primary,
+                    ),
+                    title: Text(
+                      error ??
+                          (saved > 0
+                              ? '$saved гүйлгээ бүртгэгдлээ.'
+                              : 'Хуулганы гүйлгээнүүд бүртгэлтэй байна.'),
+                    ),
+                  ),
                 ),
               ],
               if (result != null) ...[
                 const SizedBox(height: 12),
-                Text(
-                  '${pending.length} шинэ, $duplicates бүртгэлтэй, ${result.issues.length} алдаатай',
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    Chip(label: Text('${pending.length} шинэ')),
+                    if (duplicates > saved)
+                      Chip(label: Text('${duplicates - saved} өмнө бүртгэсэн')),
+                    if (result.issues.isNotEmpty)
+                      Chip(label: Text('${result.issues.length} алдаатай мөр')),
+                  ],
                 ),
                 if (pending.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: picking || importing
-                        ? null
-                        : () => _import(pending),
+                    onPressed: busy ? null : () => _import(pending),
                     child: Text('${pending.length} гүйлгээ бүртгэх'),
                   ),
                 ],
@@ -173,10 +241,10 @@ class _BankImportPageState extends State<BankImportPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Урьдчилсан харагдац',
+                  'Бүртгэх гүйлгээнүүд',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                for (final entry in pending.take(20))
+                for (final entry in visibleEntries)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
@@ -187,10 +255,25 @@ class _BankImportPageState extends State<BankImportPage> {
                     subtitle: Text(
                       '${entry.date.year}.${entry.date.month}.${entry.date.day} · ${entry.category}',
                     ),
-                    trailing: Text(formatMoney(entry.amount, sign: true)),
+                    trailing: Text(
+                      formatMoney(entry.amount, sign: true),
+                      style: TextStyle(
+                        color: entry.isIncome
+                            ? const Color(0xFF287754)
+                            : scheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 if (pending.length > 20)
-                  Text('Бусад ${pending.length - 20} гүйлгээ'),
+                  TextButton(
+                    onPressed: () => setState(() => showAll = !showAll),
+                    child: Text(
+                      showAll
+                          ? 'Цөөн мөр харуулах'
+                          : 'Бусад ${pending.length - 20} мөрийг харах',
+                    ),
+                  ),
               ],
             ),
           ),

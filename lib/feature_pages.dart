@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
 import 'dashboard.dart';
+import 'data_mode.dart';
 import 'finance_models.dart';
 import 'finance_store.dart';
-import 'main.dart';
 
 Widget pageContainer(BuildContext context, List<Widget> children) {
   final mobile = MediaQuery.sizeOf(context).width < 680;

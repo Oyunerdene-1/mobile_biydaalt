@@ -80,6 +80,9 @@ void main() {
     await tester.tap(find.text('Хуулга импортлох'));
     await tester.pumpAndSettle();
     expect(find.text('CSV файл сонгох'), findsOneWidget);
+    await tester.tap(find.text('Хуулгаа хэрхэн бэлдэх вэ?'));
+    await tester.pumpAndSettle();
+    expect(find.text('CSV загвар татах'), findsOneWidget);
     await tester.tap(find.text('Тайлан').last);
     await tester.pumpAndSettle();
     expect(find.text('CSV татах'), findsOneWidget);

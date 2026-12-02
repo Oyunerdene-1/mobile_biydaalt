@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
 import 'finance_models.dart';
 import 'finance_store.dart';
-import 'main.dart';
 
 class AppPanel extends StatelessWidget {
   const AppPanel({
@@ -28,7 +28,7 @@ class AppPanel extends StatelessWidget {
         ),
       ],
     ),
-    child: child,
+    child: Material(type: MaterialType.transparency, child: child),
   );
 }
 

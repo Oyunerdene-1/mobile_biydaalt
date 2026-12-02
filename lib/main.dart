@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_colors.dart';
 import 'auth_page.dart';
 import 'auth_store.dart';
 import 'bank_import_page.dart';
 import 'dashboard.dart';
+import 'data_mode.dart';
 import 'feature_pages.dart';
 import 'finance_models.dart';
 import 'finance_report_page.dart';
@@ -28,10 +30,6 @@ Future<void> main() async {
     runApp(const MyApp(firebaseSetupError: true));
   }
 }
-
-const brand = Color(0xFF5D43C8);
-const ink = Color(0xFF25213A);
-const canvas = Color(0xFFF7F6FA);
 
 class MyApp extends StatefulWidget {
   const MyApp({super.key, this.firebaseApp, this.firebaseSetupError = false});
@@ -182,15 +180,6 @@ class _MyAppState extends State<MyApp> {
             ),
     );
   }
-}
-
-enum DataMode {
-  demo('Demo өгөгдөл'),
-  local('Төхөөрөмжид хадгална'),
-  cloud('Firebase');
-
-  const DataMode(this.label);
-  final String label;
 }
 
 class FinanceShell extends StatefulWidget {

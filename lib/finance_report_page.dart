@@ -110,7 +110,7 @@ class _FinanceReportPageState extends State<FinanceReportPage> {
                             icon: const Icon(Icons.date_range_outlined),
                             label: Text(
                               range == null
-                                  ? 'Бүх хугацаа'
+                                  ? 'Хугацаа сонгох'
                                   : '${formatReportDate(range.start)} – '
                                         '${formatReportDate(range.end)}',
                             ),
@@ -135,12 +135,24 @@ class _FinanceReportPageState extends State<FinanceReportPage> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      Text(
-                        report.entries.isEmpty
-                            ? 'Энэ хугацаанд бүртгэсэн гүйлгээ алга.'
-                            : 'Гүйлгээ (${report.entries.length})',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                      if (report.entries.isEmpty)
+                        AppPanel(
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(Icons.receipt_long_outlined),
+                            title: const Text('Тайланд оруулах гүйлгээ алга.'),
+                            subtitle: Text(
+                              range == null
+                                  ? 'Гүйлгээ хэсгээс орлого, зарлага нэмнэ үү.'
+                                  : 'Өөр хугацаа сонгох эсвэл шүүлтийг арилгана уу.',
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          'Гүйлгээ (${report.entries.length})',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                     ],
                   ),
                 ),

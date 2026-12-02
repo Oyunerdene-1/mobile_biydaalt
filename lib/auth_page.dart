@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'main.dart';
+import 'app_colors.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({
